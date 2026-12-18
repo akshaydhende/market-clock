@@ -10,15 +10,29 @@
           --open:#e0a030; --ink:#1b1710; --soon:#79b4e8; }
   * { box-sizing:border-box }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--text) }
-  body { display:grid; place-items:center; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif }
-  svg { width:min(100vw,100vh); height:min(100vw,100vh); display:block; user-select:none }
+  body { display:flex; align-items:center; justify-content:center; gap:3vw; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif }
+  svg { --s:min(100vh,66vw); width:var(--s); height:var(--s); flex:none; display:block; user-select:none }
+  #info { width:29vw; --u:min(1vw,1.9vh); font-variant-numeric:tabular-nums; line-height:1.25 }
+  #info div { white-space:nowrap }
+  #name { font-size:calc(var(--u)*4); font-weight:700 }
+  #what { font-size:calc(var(--u)*2); font-weight:600 }
+  #left { font-size:calc(var(--u)*6.2); font-weight:700; line-height:1.2 }
+  #when { font-size:calc(var(--u)*2.3) }
+  #date,#note { font-size:calc(var(--u)*1.8); color:var(--dim) }
+  #date { margin-bottom:calc(var(--u)*2.5) }
+  @media (max-aspect-ratio:13/10) {
+    body { flex-direction:column; gap:1vh }
+    svg { --s:min(100vw,68vh) }
+    #info { width:auto; text-align:center; --u:min(1.9vw,1.15vh) }
+    #date { margin-bottom:0 }
+  }
   text { fill:var(--text); font-variant-numeric:tabular-nums }
-  .num { font-size:25px; font-weight:600; text-anchor:middle; dominant-baseline:central }
+  .num { font-size:34px; font-weight:600; text-anchor:middle; dominant-baseline:central }
   .tick { stroke:var(--line); stroke-width:1.2 }
   .m { cursor:pointer; outline:none }
   .m .band { fill:#2b3035; stroke:#5a6067; stroke-width:1.3 }
   .m .cut { fill:var(--ink); opacity:.6; pointer-events:none }
-  .m text { font-size:18.5px; font-weight:600; text-anchor:middle; pointer-events:none }
+  .m text { font-weight:600; text-anchor:middle; pointer-events:none }
   .m .hit { fill:transparent }
   .open .band { fill:var(--open); stroke:var(--open) }
   .open text { fill:var(--ink); font-weight:700 }
@@ -45,22 +59,17 @@
   <path id="wait" fill="none" stroke-width="7" stroke-linecap="round" pointer-events="none"/>
   <g id="markets"></g>
   <g id="hand" pointer-events="none">
-    <path d="M0-160V-452" stroke="var(--bg)" stroke-width="8" opacity=".75"/>
-    <path d="M0-160V-452" stroke="var(--text)" stroke-width="3"/>
+    <path d="M0-112V-452" stroke="var(--bg)" stroke-width="8" opacity=".75"/>
+    <path d="M0-112V-452" stroke="var(--text)" stroke-width="3"/>
     <path d="M-11-452h22L0-472z" fill="var(--text)"/>
   </g>
-  <circle r="160" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/>
+  <circle r="112" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/>
   <path id="secs" fill="none" stroke="var(--dim)" stroke-width="4"/>
-  <g class="c">
-    <text id="time" y="-88" font-size="38" font-weight="600"></text>
-    <text id="date" y="-62" font-size="17" style="fill:var(--dim)"></text>
-    <text id="name" y="-18" font-size="27" font-weight="700"></text>
-    <text id="what" y="9" font-size="19"></text>
-    <text id="left" y="52" font-size="40" font-weight="700"></text>
-    <text id="when" y="82" font-size="17"></text>
-    <text id="note" y="106" font-size="15" style="fill:var(--dim)"></text>
-  </g>
+  <text id="time" class="c" y="20" font-size="62" font-weight="700"></text>
 </svg>
+<div id="info">
+  <div id="date"></div><div id="name"></div><div id="what"></div><div id="left"></div><div id="when"></div><div id="note"></div>
+</div>
 <script src="markets.js"></script>
 <script>
 const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
@@ -68,7 +77,7 @@ const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag)
   for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.append(e); return e; };
 // ?now=2026-12-18T14:00:00Z previews another moment
 const asked = Date.parse(new URLSearchParams(location.search).get("now")), shift = asked ? asked - Date.now() : 0;
-const R_OUT = 432, R_IN = 170, TAU = Math.PI * 2;
+const R_OUT = 434, R_IN = 120, TAU = Math.PI * 2;
 const angle = ms => { const d = new Date(ms); return (d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600) / 24 * TAU; };
 const pt = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
 const arc = (r, a, b) => `M${pt(r, a)}A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${pt(r, b)}`;
@@ -78,7 +87,7 @@ const span = (from, to) => { const a = angle(from); return [a, a + (to - from) /
 
 for (let h = 1; h <= 24; h++) {
   const a = h / 24 * TAU;
-  el("path", { class: "tick", d: `M${pt(160, a)}L${pt(452, a)}` }, $("face"));
+  el("path", { class: "tick", d: `M${pt(112, a)}L${pt(452, a)}` }, $("face"));
   const [x, y] = pt(477, a).split(" ");
   el("text", { class: "num", x, y }, $("face")).textContent = String(h).padStart(2, "0");
 }
@@ -111,10 +120,10 @@ function long(ms) {
   return (d ? d + "d " : "") + `${pad(Math.floor(s % 86400 / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
 }
 const labels = (n, st, t) => ({
-  open: [`${n} · OPEN · closes in ${t}`, `${n} · OPEN ${t}`, `${n} · OPEN`, n],
-  soon: [`${n} · OPENS IN ${t}`, `${n} · in ${t}`, n],
-  lunch: [`${n} · LUNCH · reopens in ${t}`, `${n} · LUNCH ${t}`, n],
-  closed: [`${n} · opens in ${t}`, `${n} · in ${t}`, n] })[st];
+  open: [`${n} · OPEN · closes in ${t}`, `${n} · OPEN ${t}`],
+  soon: [`${n} · OPENS IN ${t}`, `${n} · in ${t}`],
+  lunch: [`${n} · LUNCH · reopens in ${t}`, `${n} · LUNCH ${t}`],
+  closed: [`${n} · opens in ${t}`, `${n} · in ${t}`, `${n} ${t}`] })[st];
 
 // Give every market a ring so that bands never overlap
 function pack() {
@@ -130,20 +139,23 @@ function pack() {
 }
 let drawn = "";
 function draw() {
-  const n = pack(), w = Math.min(36, (R_OUT - R_IN) / n);
+  const n = pack(), w = Math.min(42, (R_OUT - R_IN) / n);
   for (const it of items) {
-    const { session: s, state, left } = it.st, r1 = R_OUT - it.ring * w, r0 = r1 - w + 4, mid = (r0 + r1) / 2;
+    const { session: s, state, left } = it.st, r1 = R_OUT - it.ring * w, r0 = r1 - w + 3, mid = (r0 + r1) / 2;
     const [a, b] = span(s.open, s.close), c = ((a + b) / 2) % TAU, low = c > TAU / 4 && c < TAU * .75;
     it.g.setAttribute("class", "m " + state);
     it.band.setAttribute("d", band(r0, r1, a, b));
     it.hit.setAttribute("d", band(r0 - 2, r1 + 2, a, b));
     it.cut.setAttribute("d", s.lunch ? band(r1 - 5, r1, ...span(...s.lunch)) : "");
-    it.line.setAttribute("d", low ? arcBack(mid + 6.5, a, b) : arc(mid - 6.5, a, b));
-    const room = mid * (b - a) - 16;
-    for (const t of labels(it.m.name, state, short(left))) {
-      it.label.textContent = t;
-      if (it.label.getComputedTextLength() <= room) break;
-    }
+    it.line.setAttribute("d", low ? arcBack(mid, a, b) : arc(mid, a, b));
+    // Biggest type that fits, preferring the full wording
+    const room = mid * (b - a) - 14, big = Math.min(32, (w - 3) * 0.97), text = it.label.parentNode;
+    fit: for (const size of [big, big * .92, big * .84, big * .76, big * .66])
+      for (const t of labels(it.m.name, state, short(left))) {
+        text.style.fontSize = size + "px"; it.label.textContent = t;
+        text.setAttribute("dy", size * .35);
+        if (it.label.getComputedTextLength() <= room) break fit;
+      }
   }
 }
 const clock = (ms, opt) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", ...opt });
@@ -161,15 +173,15 @@ function tick() {
     i.g.setAttribute("aria-label", `${i.m.name}, ${i.st.state === "open" ? "open, closes" : i.st.state === "lunch" ? "lunch break, reopens" : "closed, opens"} in ${short(i.st.left)}`);
   }
   $("hand").setAttribute("transform", `rotate(${angle(now) / TAU * 360})`);
-  const sec = d.getSeconds(); $("secs").setAttribute("d", sec ? arc(153, 0, sec / 60 * TAU) : "");
-  $("time").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(sec)}`;
+  const sec = d.getSeconds(); $("secs").setAttribute("d", sec ? arc(104, 0, sec / 60 * TAU) : "");
+  $("time").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   $("name").textContent = it.m.name;
   $("what").textContent = open ? "● OPEN · closes in" : state === "lunch" ? "LUNCH BREAK · reopens in"
     : it === next && !hovered && !pinned ? "NEXT TO OPEN · in" : "CLOSED · opens in";
   $("left").textContent = long(left);
   const color = open ? "var(--open)" : "var(--soon)";
-  $("left").style.fill = color;
+  $("left").style.color = color;
   const far = new Date(target).toDateString() !== d.toDateString();
   $("when").textContent = `${open ? "until" : "at"} ${far ? new Date(target).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " : ""}${clock(target)}`;
   const unsure = it.m.provisionalFrom && session.key >= it.m.provisionalFrom || session.key > "2027-12-31";

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Clock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23202225' stroke='%23e0a030' stroke-width='4'/%3E%3Cpath d='M16 7v9l6 4' fill='none' stroke='%2379b4e8' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#191b1d; --dial:#202326; --ring:#2a2e32; --line:#3b4045; --text:#c6c0b4; --dim:#9c968c;
+          --open:#e0a030; --ink:#1b1710; --soon:#79b4e8; }
+  * { box-sizing:border-box }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text) }
+  body { display:grid; place-items:center; overflow:hidden; font-family:"Segoe UI",system-ui,sans-serif }
+  svg { width:min(100vw,100vh); height:min(100vw,100vh); display:block; user-select:none }
+  text { fill:var(--text); font-variant-numeric:tabular-nums }
+  .num { font-size:25px; font-weight:600; text-anchor:middle; dominant-baseline:central }
+  .tick { stroke:var(--line); stroke-width:1.2 }
+  .m { cursor:pointer; outline:none }
+  .m .band { fill:#2b3035; stroke:#5a6067; stroke-width:1.3 }
+  .m .cut { fill:var(--ink); opacity:.6; pointer-events:none }
+  .m text { font-size:18.5px; font-weight:600; text-anchor:middle; pointer-events:none }
+  .m .hit { fill:transparent }
+  .open .band { fill:var(--open); stroke:var(--open) }
+  .open text { fill:var(--ink); font-weight:700 }
+  .soon .band { fill:url(#stripes); stroke:var(--soon); stroke-width:2.5 }
+  .soon text { fill:#c3daee; font-weight:700 }
+  .lunch .band { stroke:var(--open); stroke-width:2.5; stroke-dasharray:7 5 }
+  .m.sel .band { stroke:var(--text); stroke-width:4; stroke-dasharray:none }
+  @media (prefers-reduced-motion:no-preference) {
+    .soon .band { animation:pulse 2s ease-in-out infinite }
+    @keyframes pulse { 50% { stroke-width:5.5 } }
+  }
+  .c { text-anchor:middle; pointer-events:none }
+</style>
+</head>
+<body>
+<svg viewBox="-505 -505 1010 1010" role="group" aria-label="24 hour market clock">
+  <defs>
+    <pattern id="stripes" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="12" height="12" fill="#1b3854"/><rect width="5" height="12" fill="#28517a"/>
+    </pattern>
+  </defs>
+  <circle r="500" fill="var(--ring)"/><circle r="452" fill="var(--dial)"/>
+  <g id="face"></g>
+  <path id="wait" fill="none" stroke-width="7" stroke-linecap="round" pointer-events="none"/>
+  <g id="markets"></g>
+  <g id="hand" pointer-events="none">
+    <path d="M0-160V-452" stroke="var(--bg)" stroke-width="8" opacity=".75"/>
+    <path d="M0-160V-452" stroke="var(--text)" stroke-width="3"/>
+    <path d="M-11-452h22L0-472z" fill="var(--text)"/>
+  </g>
+  <circle r="160" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/>
+  <path id="secs" fill="none" stroke="var(--dim)" stroke-width="4"/>
+  <g class="c">
+    <text id="time" y="-88" font-size="38" font-weight="600"></text>
+    <text id="date" y="-62" font-size="17" style="fill:var(--dim)"></text>
+    <text id="name" y="-18" font-size="27" font-weight="700"></text>
+    <text id="what" y="9" font-size="19"></text>
+    <text id="left" y="52" font-size="40" font-weight="700"></text>
+    <text id="when" y="82" font-size="17"></text>
+    <text id="note" y="106" font-size="15" style="fill:var(--dim)"></text>
+  </g>
+</svg>
+<script src="markets.js"></script>
+<script>
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.append(e); return e; };
+// ?now=2026-12-18T14:00:00Z previews another moment
+const asked = Date.parse(new URLSearchParams(location.search).get("now")), shift = asked ? asked - Date.now() : 0;
+const R_OUT = 432, R_IN = 170, TAU = Math.PI * 2;
+const angle = ms => { const d = new Date(ms); return (d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600) / 24 * TAU; };
+const pt = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
+const arc = (r, a, b) => `M${pt(r, a)}A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${pt(r, b)}`;
+const arcBack = (r, a, b) => `M${pt(r, b)}A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 0 ${pt(r, a)}`;
+const band = (r0, r1, a, b) => arc(r1, a, b) + arcBack(r0, a, b).replace("M", "L") + "Z";
+const span = (from, to) => { const a = angle(from); return [a, a + (to - from) / 864e5 * TAU]; };
+
+for (let h = 1; h <= 24; h++) {
+  const a = h / 24 * TAU;
+  el("path", { class: "tick", d: `M${pt(160, a)}L${pt(452, a)}` }, $("face"));
+  const [x, y] = pt(477, a).split(" ");
+  el("text", { class: "num", x, y }, $("face")).textContent = String(h).padStart(2, "0");
+}
+
+let pinned = null, hovered = null;
+const items = MARKETS.map(m => {
+  const g = el("g", { class: "m", tabindex: 0, role: "button" }, $("markets"));
+  const it = { m, g, band: el("path", { class: "band" }, g), cut: el("path", { class: "cut" }, g),
+    line: el("path", { id: "p" + m.id, fill: "none" }, g), hit: el("path", { class: "hit" }, g) };
+  it.label = el("textPath", { href: "#p" + m.id, startOffset: "50%" }, el("text", {}, g));
+  g.addEventListener("pointerenter", () => { hovered = it; tick(); });
+  g.addEventListener("pointerleave", () => { hovered = null; tick(); });
+  g.addEventListener("focus", () => { if (g.matches(":focus-visible")) { hovered = it; tick(); } });
+  g.addEventListener("blur", () => { hovered = null; tick(); });
+  const pin = e => { e.stopPropagation(); pinned = pinned === it ? null : it; tick(); };
+  g.addEventListener("click", pin);
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pin(e); } });
+  return it;
+});
+document.addEventListener("click", () => { pinned = null; tick(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = hovered = null; tick(); } });
+
+const pad = n => String(n).padStart(2, "0");
+function short(ms) {
+  const t = Math.ceil(ms / 6e4), d = Math.floor(t / 1440), h = Math.floor(t % 1440 / 60), mi = t % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${pad(mi)}m` : `${mi}m`;
+}
+function long(ms) {
+  const s = Math.ceil(ms / 1000), d = Math.floor(s / 86400);
+  return (d ? d + "d " : "") + `${pad(Math.floor(s % 86400 / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+}
+const labels = (n, st, t) => ({
+  open: [`${n} · OPEN · closes in ${t}`, `${n} · OPEN ${t}`, `${n} · OPEN`, n],
+  soon: [`${n} · OPENS IN ${t}`, `${n} · in ${t}`, n],
+  lunch: [`${n} · LUNCH · reopens in ${t}`, `${n} · LUNCH ${t}`, n],
+  closed: [`${n} · opens in ${t}`, `${n} · in ${t}`, n] })[st];
+
+// Give every market a ring so that bands never overlap
+function pack() {
+  const rings = [];
+  for (const it of items) {
+    const s = it.st.session, [a, b] = span(s.fullOpen, s.fullClose), gap = 0.04;
+    const clash = o => [-TAU, 0, TAU].some(k => a < o[1] + k + gap && b > o[0] + k - gap);
+    let i = rings.findIndex(r => !r.some(clash));
+    if (i < 0) i = rings.push([]) - 1;
+    rings[i].push([a, b]); it.ring = i;
+  }
+  return rings.length;
+}
+let drawn = "";
+function draw() {
+  const n = pack(), w = Math.min(36, (R_OUT - R_IN) / n);
+  for (const it of items) {
+    const { session: s, state, left } = it.st, r1 = R_OUT - it.ring * w, r0 = r1 - w + 4, mid = (r0 + r1) / 2;
+    const [a, b] = span(s.open, s.close), c = ((a + b) / 2) % TAU, low = c > TAU / 4 && c < TAU * .75;
+    it.g.setAttribute("class", "m " + state);
+    it.band.setAttribute("d", band(r0, r1, a, b));
+    it.hit.setAttribute("d", band(r0 - 2, r1 + 2, a, b));
+    it.cut.setAttribute("d", s.lunch ? band(r1 - 5, r1, ...span(...s.lunch)) : "");
+    it.line.setAttribute("d", low ? arcBack(mid + 6.5, a, b) : arc(mid - 6.5, a, b));
+    const room = mid * (b - a) - 16;
+    for (const t of labels(it.m.name, state, short(left))) {
+      it.label.textContent = t;
+      if (it.label.getComputedTextLength() <= room) break;
+    }
+  }
+}
+const clock = (ms, opt) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", ...opt });
+function tick() {
+  const now = Date.now() + shift, d = new Date(now);
+  for (const it of items) it.st = statusOf(it.m, now);
+  const sig = items.map(i => i.st.state + i.st.session.open + short(i.st.left)).join();
+  if (sig !== drawn) { drawn = sig; draw(); }
+
+  const next = items.filter(i => i.st.state !== "open").sort((x, y) => x.st.left - y.st.left)[0] || items[0];
+  const it = hovered || pinned || next, { state, target, left, session } = it.st, open = state === "open";
+  for (const i of items) {
+    i.g.classList.toggle("sel", i === it);
+    i.g.setAttribute("aria-pressed", i === pinned);
+    i.g.setAttribute("aria-label", `${i.m.name}, ${i.st.state === "open" ? "open, closes" : i.st.state === "lunch" ? "lunch break, reopens" : "closed, opens"} in ${short(i.st.left)}`);
+  }
+  $("hand").setAttribute("transform", `rotate(${angle(now) / TAU * 360})`);
+  const sec = d.getSeconds(); $("secs").setAttribute("d", sec ? arc(153, 0, sec / 60 * TAU) : "");
+  $("time").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(sec)}`;
+  $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  $("name").textContent = it.m.name;
+  $("what").textContent = open ? "● OPEN · closes in" : state === "lunch" ? "LUNCH BREAK · reopens in"
+    : it === next && !hovered && !pinned ? "NEXT TO OPEN · in" : "CLOSED · opens in";
+  $("left").textContent = long(left);
+  const color = open ? "var(--open)" : "var(--soon)";
+  $("left").style.fill = color;
+  const far = new Date(target).toDateString() !== d.toDateString();
+  $("when").textContent = `${open ? "until" : "at"} ${far ? new Date(target).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " : ""}${clock(target)}`;
+  const unsure = it.m.provisionalFrom && session.key >= it.m.provisionalFrom || session.key > "2027-12-31";
+  $("note").textContent = unsure ? "2027+ holidays not final" : session.short ? "short trading day" : it.m.exchange;
+  // Thick line on the rim: the time left, from now to the opening (or closing)
+  $("wait").setAttribute("d", left < 864e5 ? arc(442, ...span(now, target)) : "");
+  $("wait").style.stroke = color;
+  $("wait").setAttribute("stroke-dasharray", open ? "none" : "3 13");
+}
+tick();
+(function loop() { setTimeout(() => { tick(); loop(); }, 1000 - (Date.now() + shift) % 1000); })();
+document.addEventListener("visibilitychange", tick);
+</script>
+</body>
+</html>
